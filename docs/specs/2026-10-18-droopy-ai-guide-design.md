@@ -141,7 +141,9 @@ access allowed.
   read, today's date.
 - `LlmClientInterface::complete(string $system, array $messages, int $max_tokens): string`
   with `GroqClient` and `GeminiClient` (Guzzle `http_client`), each throwing
-  `LlmUnavailableException` on 429/5xx/timeout (8 s).
+  `LlmUnavailableException` on 429/5xx/timeout (8 s), on any status other
+  than 200, and on empty or malformed replies. Redirects are never followed
+  (Guzzle would forward custom key headers such as `x-goog-api-key`).
 - `LlmChain` — tries providers in configured order, skipping any without a
   key, and returns `LlmResult {text, provider}`; when all fail it returns
   `NULL` and the controller answers with the napping message.

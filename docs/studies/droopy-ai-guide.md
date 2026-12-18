@@ -156,7 +156,7 @@ checks, and `no_cache: TRUE`.
 | Class | Responsibility |
 |---|---|
 | `LlmClientInterface` | `id()`, `isConfigured()`, `complete(system, messages, max_tokens): string`; throws `LlmUnavailableException` |
-| `HttpLlmClientBase` | Looks up the key and model, then POSTs JSON with an 8 s timeout and a 4 s connect timeout. Any Guzzle error, empty body or non-string reply becomes `LlmUnavailableException`. The message carries only the provider id and status code, never the request, because the request contains the key |
+| `HttpLlmClientBase` | Looks up the key and model, then POSTs JSON with an 8 s timeout, a 4 s connect timeout and redirects off (Guzzle strips `Authorization` on cross-origin redirects but forwards custom headers such as Gemini's `x-goog-api-key`). Any Guzzle error, status other than 200, empty body or non-string reply becomes `LlmUnavailableException`. The message carries only the provider id and status code, never the request, because the request contains the key |
 | `GroqClient` | OpenAI-compatible chat completions; `temperature: 0.4`, `reasoning_effort: low`, `include_reasoning: false` (reasoning tokens count against `max_tokens`) |
 | `GeminiClient` | `generateContent` with `systemInstruction`; maps `assistant` to `model`; `thinkingConfig.thinkingLevel: low` (Gemini 3+ rejects `thinkingBudget`) |
 | `LlmChain` | Receives every service tagged `portfolio_core.llm_client` (`!tagged_iterator`), tries them in the order of `portfolio_core.assistant:providers`, skips unconfigured ones, logs failures as warnings and returns `LlmResult {text, provider}` or `NULL` |

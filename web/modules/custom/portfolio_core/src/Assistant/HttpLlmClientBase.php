@@ -47,11 +47,20 @@ abstract class HttpLlmClientBase implements LlmClientInterface {
         'timeout' => 8,
         'connect_timeout' => 4,
         'http_errors' => TRUE,
+        // The endpoints are fixed: a redirect is never expected, and Guzzle
+        // would forward custom key headers (x-goog-api-key) to its target.
+        'allow_redirects' => FALSE,
       ]);
     }
     catch (GuzzleException $e) {
       // Never include the request (it carries the key) in the message.
       throw new LlmUnavailableException(sprintf('%s: request failed (%s)', $this->id(), $e->getCode()), 0);
+    }
+
+    // http_errors covers 4xx/5xx; anything else but 200 (e.g. a 3xx) is not a
+    // reply either, whatever its body says.
+    if ($response->getStatusCode() !== 200) {
+      throw new LlmUnavailableException(sprintf('%s: unexpected status (%d)', $this->id(), $response->getStatusCode()));
     }
 
     $data = json_decode((string) $response->getBody(), TRUE);

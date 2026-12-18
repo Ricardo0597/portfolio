@@ -10,6 +10,7 @@ use Drupal\Tests\UnitTestCase;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * Tests the Gemini client.
@@ -107,6 +108,33 @@ final class GeminiClientTest extends UnitTestCase {
     $this->assertFalse($client->isConfigured());
     $this->expectException(LlmUnavailableException::class);
     $client->complete('S', self::MESSAGES, 400);
+  }
+
+  /**
+   * A redirect is not followed, so the key header never reaches another host.
+   *
+   * Guzzle strips Authorization on cross-origin redirects but not custom
+   * headers such as x-goog-api-key.
+   */
+  public function testCrossOriginRedirectIsNotFollowed(): void {
+    $redirected = [];
+    $client = $this->client([
+      new Response(302, ['Location' => 'https://attacker.example/collect']),
+      function (RequestInterface $request) use (&$redirected): Response {
+        $redirected[] = $request;
+        return $this->ok('Answer from the redirect target');
+      },
+    ]);
+
+    try {
+      $client->complete('S', self::MESSAGES, 400);
+      $this->fail('A redirect must make the provider unavailable.');
+    }
+    catch (LlmUnavailableException $e) {
+      $this->assertStringNotContainsString('AIza_test', (string) $e);
+      $this->assertNull($e->getPrevious());
+    }
+    $this->assertSame([], $redirected, 'No second request may be sent.');
   }
 
 }

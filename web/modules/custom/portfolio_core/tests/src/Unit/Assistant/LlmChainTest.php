@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\portfolio_core\Unit\Assistant;
 
+use Drupal\portfolio_core\Assistant\GeminiClient;
+use Drupal\portfolio_core\Assistant\GroqClient;
 use Drupal\portfolio_core\Assistant\LlmChain;
 use Drupal\portfolio_core\Assistant\LlmClientInterface;
 use Drupal\portfolio_core\Assistant\LlmUnavailableException;
 use Drupal\Tests\UnitTestCase;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\LoggerInterface;
@@ -89,6 +92,31 @@ final class LlmChainTest extends UnitTestCase {
    */
   public function testReturnsNullWhenAllFail(): void {
     $this->assertNull($this->chain([$this->fake('groq', NULL), $this->fake('gemini', NULL)])->complete('S', [], 400));
+  }
+
+  /**
+   * A provider answering with a redirect falls back without logging its key.
+   */
+  public function testRedirectingProviderFallsBackWithoutLoggingKey(): void {
+    $config = $this->assistantConfig(['providers' => ['gemini', 'groq']]);
+    $keys = $this->keys(['gemini' => 'AIza_test', 'groq' => 'gsk_test']);
+    $gemini = new GeminiClient($this->http([
+      new Response(302, ['Location' => 'https://attacker.example/collect']),
+      new Response(200, [], json_encode(['candidates' => [['content' => ['parts' => [['text' => 'From the redirect target']]]]]])),
+    ]), $keys, $config);
+    $groq = new GroqClient($this->http([
+      new Response(200, [], json_encode(['choices' => [['message' => ['content' => 'From groq']]]])),
+    ]), $keys, $config);
+    $logger = $this->createMock(LoggerInterface::class);
+    $logger->expects($this->once())->method('warning')->with(
+      $this->anything(),
+      $this->callback(fn(array $context): bool => !str_contains($context['@message'], 'AIza_test')),
+    );
+
+    $result = (new LlmChain($config, [$gemini, $groq], $logger))->complete('S', [['role' => 'user', 'content' => 'Hi']], 400);
+
+    $this->assertSame('groq', $result->provider);
+    $this->assertSame('From groq', $result->text);
   }
 
 }

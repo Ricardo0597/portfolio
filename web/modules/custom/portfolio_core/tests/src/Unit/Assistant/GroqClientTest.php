@@ -107,4 +107,21 @@ final class GroqClientTest extends UnitTestCase {
     $client->complete('S', self::MESSAGES, 400);
   }
 
+  /**
+   * A status other than 200 is rejected before the body is read.
+   */
+  public function testUnexpectedStatusRejectedBeforeParsing(): void {
+    // No Location header, so nothing redirects; the body looks like a reply.
+    $response = new Response(302, [], json_encode(['choices' => [['message' => ['content' => 'Looks like an answer']]]]));
+
+    try {
+      $this->client([$response])->complete('S', self::MESSAGES, 400);
+      $this->fail('A 302 must make the provider unavailable.');
+    }
+    catch (LlmUnavailableException $e) {
+      $this->assertSame('groq: unexpected status (302)', $e->getMessage());
+      $this->assertStringNotContainsString('gsk_test', (string) $e);
+    }
+  }
+
 }
